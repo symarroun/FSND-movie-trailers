@@ -1,6 +1,7 @@
 import webbrowser
 import os
 import re
+import html
 
 
 # Styles and scripting for the page
@@ -9,39 +10,38 @@ main_page_head = '''
 <html lang="en">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Safioo Movie Trailers!</title>
 
-    <!-- Bootstrap 3 -->
-    <link rel="stylesheet" href="https://netdna.bootstrapcdn.com/bootstrap/3.1.0/css/bootstrap.min.css">
-    <link rel="stylesheet" href="https://netdna.bootstrapcdn.com/bootstrap/3.1.0/css/bootstrap-theme.min.css">
-    <script src="http://code.jquery.com/jquery-1.10.1.min.js"></script>
-    <script src="https://netdna.bootstrapcdn.com/bootstrap/3.1.0/js/bootstrap.min.js"></script>
+    <!-- Bootstrap 5 -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+    <!-- jQuery 3 (used for tile animation) -->
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <!-- Bootstrap 5 bundle (includes Popper) -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
     <style type="text/css" media="screen">
         body {
             padding-top: 80px;
+            background-color: #f8f9fa;
         }
         #trailer .modal-dialog {
             margin-top: 200px;
             width: 640px;
-            height: 480px;
-        }
-        .hanging-close {
-            position: absolute;
-            top: -12px;
-            right: -12px;
-            z-index: 9001;
-        }
-        #trailer-video {
-            width: 100%;
-            height: 100%;
+            max-width: 640px;
         }
         .movie-tile {
             margin-bottom: 20px;
             padding-top: 20px;
+            border-radius: 8px;
+            transition: background-color 0.2s ease;
         }
         .movie-tile:hover {
-            background-color: #EEE;
+            background-color: #e9ecef;
             cursor: pointer;
+        }
+        .movie-tile img {
+            border-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
         }
         .scale-media {
             padding-bottom: 56.25%;
@@ -54,32 +54,39 @@ main_page_head = '''
             width: 100%;
             left: 0;
             top: 0;
-            background-color: white;
+            background-color: black;
         }
     </style>
     <script type="text/javascript" charset="utf-8">
-        // Pause the video when the modal is closed
-        $(document).on('click', '.hanging-close, .modal-backdrop, .modal', function (event) {
-            // Remove the src so the player itself gets removed, as this is the only
-            // reliable way to ensure the video stops playing in IE
-            $("#trailer-video-container").empty();
+        document.addEventListener('DOMContentLoaded', function () {
+            var trailerModal = document.getElementById('trailer');
+
+            // Clear the video when the modal is closed
+            trailerModal.addEventListener('hidden.bs.modal', function () {
+                document.getElementById('trailer-video-container').innerHTML = '';
+            });
+
+            // Start playing the video when the modal opens
+            trailerModal.addEventListener('show.bs.modal', function (event) {
+                var tile = event.relatedTarget;
+                var trailerYouTubeId = tile.getAttribute('data-trailer-youtube-id');
+                var sourceUrl = 'https://www.youtube.com/embed/' + trailerYouTubeId + '?autoplay=1';
+                var container = document.getElementById('trailer-video-container');
+                var iframe = document.createElement('iframe');
+                iframe.id = 'trailer-video';
+                iframe.src = sourceUrl;
+                iframe.frameBorder = '0';
+                iframe.allow = 'autoplay; encrypted-media; fullscreen';
+                container.innerHTML = '';
+                container.appendChild(iframe);
+            });
         });
-        // Start playing the video whenever the trailer modal is opened
-        $(document).on('click', '.movie-tile', function (event) {
-            var trailerYouTubeId = $(this).attr('data-trailer-youtube-id')
-            var sourceUrl = 'http://www.youtube.com/embed/' + trailerYouTubeId + '?autoplay=1&html5=1';
-            $("#trailer-video-container").empty().append($("<iframe></iframe>", {
-              'id': 'trailer-video',
-              'type': 'text-html',
-              'src': sourceUrl,
-              'frameborder': 0
-            }));
-        });
-        // Animate in the movies when the page loads
+
+        // Animate in the movie tiles when the page loads
         $(document).ready(function () {
-          $('.movie-tile').hide().first().show("fast", function showNext() {
-            $(this).next("div").show("fast", showNext);
-          });
+            $('.movie-tile').hide().first().show('fast', function showNext() {
+                $(this).next('div').show('fast', showNext);
+            });
         });
     </script>
 </head>
@@ -90,78 +97,84 @@ main_page_head = '''
 main_page_content = '''
   <body>
     <!-- Trailer Video Modal -->
-    <div class="modal" id="trailer">
+    <div class="modal fade" id="trailer" tabindex="-1" aria-hidden="true">
       <div class="modal-dialog">
         <div class="modal-content">
-          <a href="#" class="hanging-close" data-dismiss="modal" aria-hidden="true">
-            <img src="https://lh5.ggpht.com/v4-628SilF0HtHuHdu5EzxD7WRqOrrTIDi_MhEG6_qkNtUK5Wg7KPkofp_VJoF7RS2LhxwEFCO1ICHZlc-o_=s0#w=24&h=24"/>
-          </a>
-          <div class="scale-media" id="trailer-video-container">
+          <div class="modal-header border-0 pb-0">
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body pt-0">
+            <div class="scale-media" id="trailer-video-container">
+            </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Main Page Content -->
-    <div class="container">
-      <div class="navbar navbar-inverse navbar-fixed-top" role="navigation">
-        <div class="container">
-          <div class="navbar-header">
-            <a class="navbar-brand" href="#">Safioo Favorite Movie Trailers</a>
-          </div>
-        </div>
+    <!-- Navigation Bar -->
+    <nav class="navbar navbar-dark bg-dark fixed-top">
+      <div class="container">
+        <a class="navbar-brand" href="#">Safioo Favorite Movie Trailers</a>
       </div>
-    </div>
+    </nav>
+
+    <!-- Movie Grid -->
     <div class="container">
-      {movie_tiles}
+      <div class="row">
+        {movie_tiles}
+      </div>
     </div>
   </body>
 </html>
 '''
 
 
-# A single movie entry html template
+# A single movie entry HTML template
 movie_tile_content = '''
-<div class="col-md-6 col-lg-4 movie-tile text-center" data-trailer-youtube-id="{trailer_youtube_id}" data-toggle="modal" data-target="#trailer">
-    <img src="{poster_image_url}" width="220" height="342">
+<div class="col-md-6 col-lg-4 movie-tile text-center"
+     data-trailer-youtube-id="{trailer_youtube_id}"
+     data-bs-toggle="modal"
+     data-bs-target="#trailer">
+    <img src="{poster_image_url}" width="220" height="342" alt="{movie_title} poster">
     <h2>{movie_title}</h2>
 </div>
 '''
 
 
 def create_movie_tiles_content(movies):
-    # The HTML content for this section of the page
+    """Generate HTML tile markup for each movie in the list."""
     content = ''
     for movie in movies:
-        # Extract the youtube ID from the url
+        # Extract the YouTube video ID from the URL
         youtube_id_match = re.search(
             r'(?<=v=)[^&#]+', movie.trailer_youtube_url)
         youtube_id_match = youtube_id_match or re.search(
             r'(?<=be/)[^&#]+', movie.trailer_youtube_url)
         trailer_youtube_id = (youtube_id_match.group(0) if youtube_id_match
-                              else None)
+                              else '')
 
-        # Append the tile for the movie with its content filled in
+        # Append the tile for the movie with escaped content
         content += movie_tile_content.format(
-            movie_title=movie.title,
-            poster_image_url=movie.poster_image_url,
-            trailer_youtube_id=trailer_youtube_id
+            movie_title=html.escape(movie.title),
+            poster_image_url=html.escape(movie.poster_image_url),
+            trailer_youtube_id=html.escape(trailer_youtube_id)
         )
     return content
 
 
 def open_movies_page(movies):
-    # Create or overwrite the output file
-    output_file = open('fav_movies_web.html', 'w')
+    """Generate the movies HTML page and open it in the default browser."""
+    output_path = os.path.abspath('fav_movies_web.html')
 
-    # Replace the movie tiles placeholder generated content
     rendered_content = main_page_content.format(
         movie_tiles=create_movie_tiles_content(movies))
 
-    # Output the file
-    output_file.write(main_page_head + rendered_content)
-    output_file.close()
+    try:
+        with open(output_path, 'w', encoding='utf-8') as output_file:
+            output_file.write(main_page_head + rendered_content)
+    except IOError as e:
+        print("Error writing output file: {}".format(e))
+        return
 
-    # open the output file in the browser (in a new tab, if possible)
-    url = os.path.abspath(output_file.name)
-    webbrowser.open('file://' + url, new=2)
+    # Open the output file in the browser (in a new tab, if possible)
+    webbrowser.open('file://' + output_path, new=2)
